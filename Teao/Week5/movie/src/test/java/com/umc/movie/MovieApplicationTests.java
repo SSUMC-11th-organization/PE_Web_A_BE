@@ -2,7 +2,9 @@ package com.umc.movie;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -130,9 +132,39 @@ class MovieApplicationTests {
         RatingService service = new RatingService(ratingRepository, memberRepository);
 
         assertThatThrownBy(() -> service.update(2L, 1L, new UpdateRatingRequest(3, null)))
-                .isInstanceOfSatisfying(ApiException.class, exception ->
-                        assertThat(exception.getStatus()).isEqualTo(HttpStatus.FORBIDDEN)
-                );
+                .isInstanceOfSatisfying(ApiException.class, exception -> {
+                    assertThat(exception.getStatus()).isEqualTo(HttpStatus.FORBIDDEN);
+                    assertThat(exception.getCode()).isEqualTo("RATING403_1");
+                });
+        verify(rating, never()).update(3, null);
+    }
+
+    @Test
+    void rejectsDuplicateRatingWithoutSaving() {
+        when(memberRepository.findById(1L)).thenReturn(java.util.Optional.of(mock(Member.class)));
+        when(ratingRepository.existsByMember_MemberIdAndMovieId(1L, 550L)).thenReturn(true);
+        RatingService service = new RatingService(ratingRepository, memberRepository);
+
+        assertThatThrownBy(() -> service.create(1L, new CreateRatingRequest(550L, 5, null)))
+                .isInstanceOfSatisfying(ApiException.class, exception -> {
+                    assertThat(exception.getStatus()).isEqualTo(HttpStatus.CONFLICT);
+                    assertThat(exception.getCode()).isEqualTo("RATING409_1");
+                });
+        verify(ratingRepository, never()).save(any(Rating.class));
+    }
+
+    @Test
+    void rejectsDuplicateFavoriteWithoutSaving() {
+        when(memberRepository.findById(1L)).thenReturn(java.util.Optional.of(mock(Member.class)));
+        when(favoriteRepository.existsByMember_MemberIdAndMovieId(1L, 550L)).thenReturn(true);
+        FavoriteService service = new FavoriteService(favoriteRepository, memberRepository);
+
+        assertThatThrownBy(() -> service.create(1L, new CreateFavoriteRequest(550L)))
+                .isInstanceOfSatisfying(ApiException.class, exception -> {
+                    assertThat(exception.getStatus()).isEqualTo(HttpStatus.CONFLICT);
+                    assertThat(exception.getCode()).isEqualTo("FAVORITE409_1");
+                });
+        verify(favoriteRepository, never()).save(any(Favorite.class));
     }
 
     @Test
