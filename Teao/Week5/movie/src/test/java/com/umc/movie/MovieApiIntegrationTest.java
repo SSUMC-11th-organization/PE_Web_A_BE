@@ -2,7 +2,9 @@ package com.umc.movie;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.options;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -24,7 +26,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.transaction.annotation.Transactional;
 
-@SpringBootTest
+@SpringBootTest(properties = "app.cors.allowed-origins=https://movies.example.com")
 @AutoConfigureMockMvc
 @ActiveProfiles("test")
 @Transactional
@@ -115,6 +117,21 @@ class MovieApiIntegrationTest {
                 .andExpect(jsonPath("$.code").value("COMMON201"))
                 .andExpect(jsonPath("$.result.movieId").value(550));
         assertThat(ratings.existsByMember_MemberIdAndMovieId(member.getMemberId(), 550L)).isTrue();
+    }
+
+    @Test
+    void acceptsConfiguredOriginAndRejectsOtherOrigins() throws Exception {
+        mockMvc.perform(options("/ratings")
+                        .header(HttpHeaders.ORIGIN, "https://movies.example.com")
+                        .header(HttpHeaders.ACCESS_CONTROL_REQUEST_METHOD, "POST")
+                        .header(HttpHeaders.ACCESS_CONTROL_REQUEST_HEADERS, "authorization,content-type"))
+                .andExpect(status().isOk())
+                .andExpect(header().string(HttpHeaders.ACCESS_CONTROL_ALLOW_ORIGIN, "https://movies.example.com"));
+
+        mockMvc.perform(options("/ratings")
+                        .header(HttpHeaders.ORIGIN, "https://other.example.com")
+                        .header(HttpHeaders.ACCESS_CONTROL_REQUEST_METHOD, "POST"))
+                .andExpect(status().isForbidden());
     }
 
     private MockHttpServletRequestBuilder postJson(String path, String body) {
